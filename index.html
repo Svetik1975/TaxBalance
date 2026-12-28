@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Для определения системы налогообложения.">
+  <meta name="theme-color" content="#4d382b">
+  <title>Налоговый калькулятор</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap head-inner">
+      <div class="brand">
+        <div class="brand-symbol" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        <div><div class="brand-name">TaxBalance</div><h1>Налоговый калькулятор</h1><p>Для определения системы налогообложения</p></div>
+      </div>
+      <div class="head-meta"><span>Расчётный год</span><strong id="header-year">2026</strong><small>Версия 2.0</small></div>
+    </div>
+  </header>
+  <div class="nav-shell">
+    <nav class="wrap tabs" role="tablist" aria-label="Разделы калькулятора">
+      <button type="button" role="tab" id="tab-input" aria-controls="panel-input" aria-selected="true" data-tab="input">Исходные данные</button>
+      <button type="button" role="tab" id="tab-compare" aria-controls="panel-compare" aria-selected="false" data-tab="compare">Сравнение режимов</button>
+      <button type="button" role="tab" id="tab-detail" aria-controls="panel-detail" aria-selected="false" data-tab="detail">Детализация расчётов</button>
+      <button type="button" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" data-tab="settings">Настройки</button>
+    </nav>
+  </div>
+  <main class="wrap">
+    <div id="runtime-error" class="notice error-notice" hidden role="alert"></div>
+    <section id="panel-input" role="tabpanel" aria-labelledby="tab-input">
+      <div class="section-head"><div><h2>Исходные данные</h2><p>Введите показатели за календарный год. Суммы — в рублях.</p></div><div class="actions"><button class="button secondary" id="load-example" type="button">Загрузить пример</button><button class="button ghost" id="reset-data" type="button">Сбросить</button></div></div>
+      <div id="demo-message" class="notice demo-notice">Загружен учебный пример из ТЗ. Замените значения и проверьте подтверждения условий перед применением результатов.</div>
+      <div class="input-layout"><div id="form-container"></div><aside class="sidebar" id="sidebar"></aside></div>
+    </section>
+    <section id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+      <div class="section-head"><div><h2>Сравнение налоговых режимов</h2><p>Показатели за календарный год · одинаковая сумма платежей покупателей</p></div><button class="button secondary" type="button" data-go="input">Изменить данные</button></div>
+      <div id="compare-content"></div>
+    </section>
+    <section id="panel-detail" role="tabpanel" aria-labelledby="tab-detail" hidden>
+      <div class="section-head"><div><h2>Детализация расчётов</h2><p>Отчёт о прибылях и убытках и формулы за календарный год.</p></div><button class="button secondary" type="button" data-go="compare">К сравнению</button></div>
+      <div id="detail-content"></div>
+    </section>
+    <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <div class="section-head"><div><h2>Настройки законодательства</h2><p>Проверенный базовый набор — 2026 год, актуальность: 28.12.2026.</p></div><button class="button secondary" id="reset-settings" type="button">Восстановить 2026</button></div>
+      <div id="settings-container"></div>
+    </section>
+  </main>
+  <footer><div class="wrap footer-inner"><span>TaxBalance · расчётная модель для сравнения</span><span>Данные сохраняются только в этом браузере.</span></div></footer>
+  <div id="live-status" class="sr-only" aria-live="polite"></div>
+  <script src="./model.js" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>
