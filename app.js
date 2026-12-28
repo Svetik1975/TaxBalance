@@ -10,7 +10,7 @@ const pctFmt=v=>v===null||v===undefined?'—':fmt(v,2)+'%';
 const exact=v=>fmt(v,2)+' ₽';
 const numberFormatInput=v=>{if(v===null||v===undefined||v==='')return '';let s=String(v).trim().replace(/[\s\u00a0\u202f]/g,'').replace(',','.');if(!/^\d+(\.\d+)?$/.test(s))return String(v);let [a,b]=s.split('.');a=a.replace(/^0+(?=\d)/,'').replace(/\B(?=(\d{3})+(?!\d))/g,' ');return a+(b!==undefined?','+b:'')};
 let d={...M.example}, cfg={...M.defaultConfig}, demo=true, manualConfirmed=false, tab='input', detailId='', touched=new Set(), settingsTouched=new Set(), calc=null, storageOK=true;
-try{const saved=JSON.parse(localStorage.getItem(STORAGE)||'null');if(saved&&saved.data&&saved.config){d={...M.example,...saved.data};cfg={...M.defaultConfig,...saved.config};manualConfirmed=!!saved.manualConfirmed;demo=!!saved.demo;tab=tabs.includes(saved.tab)?saved.tab:'input';detailId=typeof saved.detailId==='string'?saved.detailId:'';}}catch(e){storageOK=false;}
+try{const saved=JSON.parse(localStorage.getItem(STORAGE)||'null');if(saved&&saved.data&&saved.config){d={...M.example,...saved.data};cfg={...M.defaultConfig,...saved.config};d.agri=d.form==='kfh'||d.agri===true;manualConfirmed=!!saved.manualConfirmed;demo=!!saved.demo;tab=tabs.includes(saved.tab)?saved.tab:'input';detailId=typeof saved.detailId==='string'?saved.detailId:'';}}catch(e){storageOK=false;}
 function save(){try{localStorage.setItem(STORAGE,JSON.stringify({data:d,config:cfg,manualConfirmed,demo,tab,detailId}));}catch(e){storageOK=false;}}
 function field(key,label,opt={}){
   const {unit='',hint='',placeholder='',source='data',select=null,check=false,wide=false}=opt, obj=source==='config'?cfg:d, id=(source==='config'?'cfg-':'')+key, val=obj[key]; 
@@ -82,7 +82,18 @@ function renderDerived(){
   const items=[['Лимит дохода УСН',L.usnIncome.value(),fmt(c.usnIncomeBase)+' × '+fmt(c.deflator,3)],['Порог специальной ставки 1',L.vat5Limit.value(),fmt(c.vat5Base)+' × '+fmt(c.deflator,3)],['Лимит ОС УСН',L.usnOS.value(),fmt(c.usnOsBase)+' × '+fmt(c.deflator,3)],['ОСНО: оценочный порог за год',L.osnoAnnual.value(),fmt(c.osno3)+' × 4'],['Максимальные взносы обычного ИП',L.maxOwn.value(),fmt(c.fixed)+' + '+fmt(c.extraCap)]];
   target.innerHTML=items.map(([l,v,f])=>'<div class="derived-item"><span>'+esc(l)+'</span><strong>'+fmtMoney(v)+'</strong><small>'+esc(f)+' = '+fmt(v)+'</small></div>').join('');
 }
-function recompute({showAll=false}={}){
+// Reconcile the visible agricultural checkbox before any calculation/navigation.
+ // Browsers may restore form control values independently of saved JS state.
+ function syncAgriculture(){
+   if(d.form==='kfh'){d.agri=true;return}
+   const control=$('agri');
+   if(tab==='input'&&control&&control.type==='checkbox'){
+     const checked=control.checked===true;
+     if(d.agri!==checked){d.agri=checked;markDemo();renderForm();}
+   }else d.agri=d.agri===true;
+ }
+ function recompute({showAll=false}={}){
+  syncAgriculture();
   calc=M.evaluate(d,cfg,{manualConfirmed});
   $('header-year').textContent=String(num(cfg.year)||'—');updateResidue();renderDerived();applyErrors(showAll);renderSidebar();if(tab==='compare')renderCompare();if(tab==='detail')renderDetail();save();
 }
@@ -159,7 +170,7 @@ function renderDetail(){
  target.innerHTML=html;save();
 }
 function setTab(t,showAll=true){
- if(!tabs.includes(t))return;if(t==='input'&&tab!=='input')renderForm();tab=t;for(const name of tabs){$('panel-'+name).hidden=name!==t;const btnEl=$('tab-'+name);btnEl.setAttribute('aria-selected',String(t===name));btnEl.tabIndex=t===name?0:-1;}
+ if(!tabs.includes(t))return;syncAgriculture();if(t==='input'&&tab!=='input')renderForm();tab=t;for(const name of tabs){$('panel-'+name).hidden=name!==t;const btnEl=$('tab-'+name);btnEl.setAttribute('aria-selected',String(t===name));btnEl.tabIndex=t===name?0:-1;}
  recompute({showAll});if(t==='compare'||t==='detail'||t==='settings'||t==='input')window.scrollTo({top:0,behavior:'instant'});save();
 }
 function markDemo(){if(demo){demo=false;$('demo-message').hidden=true}}

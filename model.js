@@ -46,7 +46,10 @@
     if(integer&&x.d!==1n)throw Error('Введите целое число.'); return x;
   }
   function validate(raw,cfg=defaultConfig){
-    const d={...example,...raw}, e={}, x={...d};
+    const d={...example,...raw}, e={};
+    // Only an explicitly true checkbox (or the KFH form) activates agricultural status.
+    d.agri=d.form==='kfh'||d.agri===true;
+    const x={...d};
     const get=(k,options)=>{try{x[k]=parsed(d[k],options)}catch(err){e[k]=err.message}};
     for(const k of ['R','V','C','W','os'])get(k);
     if(d.separateOS&&d.form==='ooo')get('osAusn');else x.osAusn=x.os;
