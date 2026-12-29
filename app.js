@@ -12,8 +12,10 @@ const numberFormatInput=v=>{if(v===null||v===undefined||v==='')return '';let s=S
 let d={...M.example}, cfg={...M.defaultConfig}, demo=true, manualConfirmed=false, tab='input', detailId='', touched=new Set(), settingsTouched=new Set(), calc=null, storageOK=true;
 try{const saved=JSON.parse(localStorage.getItem(STORAGE)||'null');if(saved&&saved.data&&saved.config){d={...M.example,...saved.data};cfg={...M.defaultConfig,...saved.config};d.agri=d.form==='kfh'||d.agri===true;manualConfirmed=!!saved.manualConfirmed;demo=!!saved.demo;tab=tabs.includes(saved.tab)?saved.tab:'input';detailId=typeof saved.detailId==='string'?saved.detailId:'';}}catch(e){storageOK=false;}
 function save(){try{localStorage.setItem(STORAGE,JSON.stringify({data:d,config:cfg,manualConfirmed,demo,tab,detailId}));}catch(e){storageOK=false;}}
+const fieldLabels={};
 function field(key,label,opt={}){
   const {unit='',hint='',placeholder='',source='data',select=null,check=false,wide=false}=opt, obj=source==='config'?cfg:d, id=(source==='config'?'cfg-':'')+key, val=obj[key]; 
+  fieldLabels[id]=/^[vc](5|7|10|22)$/.test(id)?(id[0]==='v'?'Переменные расходы — ':'Постоянные расходы — ')+label:label;
   if(check)return '<label class="checkline" for="'+id+'"><input id="'+id+'" data-source="'+source+'" data-field="'+key+'" type="checkbox" '+(val?'checked':'')+'><span>'+esc(label)+(hint?'<span class="hint">'+esc(hint)+'</span>':'')+'</span></label>';
   let el='';
   if(select)el='<select id="'+id+'" data-source="'+source+'" data-field="'+key+'" aria-describedby="error-'+id+'">'+select.map(([value,text])=>'<option value="'+esc(value)+'" '+(String(val)===value?'selected':'')+'>'+esc(text)+'</option>').join('')+'</select>';
@@ -72,7 +74,7 @@ function updateResidue(){for(const g of ['v','c']){const target=$('residue-'+g);
 function renderSettings(){
  let html='<div class="settings-grid"><div>'+card('Расчётный период','2026 год — единственный встроенный проверенный набор. Для другого года введите параметры законодательства и подтвердите ручную сверку.',grid(field('year','Расчётный год',{source:'config',integer:true})+'<div class="field"><span class="field-label">Статус</span><div id="config-status" class="info-line"></div></div>')+'<label class="checkline"><input id="manualConfirmed" type="checkbox" '+(manualConfirmed?'checked':'')+'><span>Проверены вручную изменённые нормативные параметры</span></label><span class="error" id="error-manualConfirmed"></span>');
  for(const group of M.configGroups){html+='<details class="settings-group" '+(group.title==='Налоговые ставки, %'?'open':'')+'><summary>'+esc(group.title)+'</summary><div class="settings-body">'+grid(group.fields.map(([k,l])=>field(k,l,{source:'config',integer:k.startsWith('ndflB')||k==='usnStaff'||k==='ausnStaff'})).join(''))+'</div></details>'}
- html+='</div><aside class="settings-sticky">'+card('Вычисляемые параметры','Обновляются автоматически, вручную не редактируются.','<div id="derived-content"></div>')+card('Нормативные источники','Ссылки из ТЗ 2.0. Проверяйте правовые редакции и региональные нормы.','<ol class="source-list">'+sourceLinks.map(([t,u])=>'<li><a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(t)+'</a></li>').join('')+'</ol>')+'</aside></div>';
+ html+='</div><aside class="settings-sticky">'+card('Вычисляемые параметры','Обновляются автоматически, вручную не редактируются.','<div id="derived-content"></div>')+card('Нормативные источники','Проверяйте правовые редакции и региональные нормы.','<ol class="source-list">'+sourceLinks.map(([t,u])=>'<li><a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(t)+'</a></li>').join('')+'</ol>')+'</aside></div>';
  $('settings-container').innerHTML=html;renderDerived();
 }
 function renderDerived(){
@@ -94,45 +96,82 @@ function renderDerived(){
  }
  function recompute({showAll=false}={}){
   syncAgriculture();
-  calc=M.evaluate(d,cfg,{manualConfirmed});
-  $('header-year').textContent=String(num(cfg.year)||'—');updateResidue();renderDerived();applyErrors(showAll);renderSidebar();if(tab==='compare')renderCompare();if(tab==='detail')renderDetail();save();
+  syncStaff();
+  calc=M.evaluate(String(d.R??'').trim()===''?{...d,R:'0'}:d,cfg,{manualConfirmed});
+  $('header-year').textContent=String(num(cfg.year)||'—');updateResidue();renderDerived();applyErrors(showAll);renderSidebar();renderMobile();if(tab==='compare')renderCompare();if(tab==='detail')renderDetail();save();
 }
 function applyErrors(showAll=false){
   for(const input of document.querySelectorAll('[data-field]')){
-    const key=input.dataset.field,isCfg=input.dataset.source==='config',err=(isCfg?calc.configErrors:calc.errors)?.[key], display=err&&(showAll||(isCfg?settingsTouched:touched).has(key));const node=$('error-'+input.id);
+    const key=input.dataset.field,isCfg=input.dataset.source==='config',err=(isCfg?calc.configErrors:calc.errors)?.[key], display=err;const node=$('error-'+input.id);
     if(node)node.textContent=display?err:'';
     if(input.type!=='radio'&&input.type!=='checkbox')input.setAttribute('aria-invalid',display?'true':'false');
   }
   if($('error-manualConfirmed'))$('error-manualConfirmed').textContent=calc.configErrors?.manualConfirmed||'';
+  if($('manualConfirmed'))$('manualConfirmed').setAttribute('aria-invalid',calc.configErrors?.manualConfirmed?'true':'false');
 }
-const bestNames=()=>calc.best.map(r=>r.label+' · '+r.vatLabel).join('; ');
+const bestNames=()=>calc.recommendation.map(r=>r.label+' · '+r.vatLabel).join('; ');
 const empty=msg=>'<div class="empty">'+esc(msg)+'</div>';
+const waiting=()=>calc.valid&&num(d.R)===0;
+const result=()=>calc.valid&&!waiting()?calc.recommendation[0]:null;
+const labelProfit=(r)=>r&&r.metrics.NP<0?'Наименьший убыток':calc.preliminary?'Расчётная прибыль (оценка)':'Максимальная расчётная прибыль';
+const nameOf=r=>r.label+' · '+r.vatLabel;
+function errorsList(){
+ const pairs=[...Object.entries(calc.errors||{}),...Object.entries(calc.configErrors||{}).map(([k,v])=>[k==='manualConfirmed'?k:'cfg-'+k,v])];
+ return pairs.map(([id,message])=>({id,message,label:fieldLabels[id]||({manualConfirmed:'Подтверждение нормативных параметров',form:'Категория налогоплательщика'}[id])||id}));
+}
+function jumpButton(id,message){return btn(message,'data-jump="'+esc(id)+'"','jump-link');}
+function errorLinks(){return '<div class="notice error-notice"><strong>Исправьте исходные данные или настройки:</strong><ul class="check-list">'+errorsList().map(e=>'<li>'+jumpButton(e.id,e.label+': '+e.message)+'</li>').join('')+'</ul></div>';}
+function conditionsHtml(r){
+ if(!r||r.status!=='conditional')return '';
+ const conditions=r.conditions||[];
+ return '<div class="notice warn-notice"><strong>Что нужно проверить</strong><ul class="check-list">'+conditions.map(e=>'<li>'+(e.field?jumpButton(e.field,e.message):esc(e.message))+'</li>').join('')+'</ul><p class="subtext">Предварительная оценка, не подтверждение права на режим.</p>'+(calc.best.length?'<p class="subtext">Лучший подтверждённый вариант: '+esc(nameOf(calc.best[0]))+' — '+fmtMoney(calc.best[0].metrics.NP)+'.</p>':'')+'</div>';
+}
 function renderSidebar(){
  const s=$('sidebar');if(!s)return;
- const cv=calc.valid;
  let vals=[];for(const [k,l] of [['R','Выручка'],['V','Переменные расходы'],['C','Постоянные расходы']]){try{vals.push([l,fmtMoney(M.parsed(d[k]).value())])}catch(e){vals.push([l,'—'])}}
- if(cv&&d.form==='kfh')vals.push(['Взносы членов КФХ',fmtMoney(num(cfg.fixed)*Number(String(d.m).replace(/\s/g,'')))]);
+ if(calc.valid&&d.form==='kfh')vals.push(['Взносы членов КФХ',fmtMoney(num(cfg.fixed)*Number(String(d.m).replace(/\s/g,'')))]);
  let html='<section class="card"><h3>Сводка за год</h3><p class="card-sub">'+esc(M.fm[d.form])+' · '+esc(num(cfg.year)||'—')+'</p><dl class="mini-list">'+vals.map(([l,v])=>'<div><dt>'+esc(l)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>';
- if(cv&&calc.best.length){const r=calc.best[0];html+='<div class="summary-best"><div class="eyebrow">Максимальная расчётная прибыль</div><strong>'+esc(bestNames())+'</strong><div class="amount">'+fmtMoney(r.metrics.NP)+'</div><div class="muted">Среди подтверждённых вариантов</div></div><p class="subtext">'+calc.available+' доступно · '+calc.conditional+' условно</p>'}
- else html+='<div class="summary-best unknown"><div class="eyebrow">Результат сравнения</div><strong>'+(cv?'Нет подтверждённых вариантов':'Исправьте исходные данные или настройки')+'</strong><div class="subtext">'+(cv?'Откройте сравнение для просмотра причин.':'Проверьте поля с ошибками.')+'</div></div>';
- html+='<hr class="divider">'+btn('Сравнить налоговые режимы','data-go="compare" '+(!cv?'disabled':''),'primary full')+'<p class="subtext">Годовая оценка для выбора режима. Не заменяет налоговую декларацию.</p></section>';
+ const r=result();
+ if(!calc.valid)html+=errorLinks();
+ else if(waiting())html+='<div class="summary-best unknown"><strong>Введите выручку и расходы</strong></div>';
+ else if(r){html+='<div class="summary-best '+(calc.preliminary?'unknown':'')+'"><div class="eyebrow">'+(calc.preliminary?'Предварительно · ':'')+labelProfit(r)+'</div><strong>'+esc(bestNames())+'</strong><div class="amount">'+fmtMoney(r.metrics.NP)+'</div><div class="muted">'+(calc.preliminary?'Требуется подтверждение условий':'Среди подтверждённых вариантов')+'</div></div>'+conditionsHtml(r)+'<p class="subtext">'+calc.available+' доступно · '+calc.conditional+' условно</p>'}
+ else html+='<div class="summary-best unknown"><strong>Нет доступных или условных вариантов</strong></div>';
+ html+='<hr class="divider">'+btn('Сравнить налоговые режимы','data-go="compare"','primary full')+'<p class="subtext">Годовая оценка для выбора режима. Не заменяет налоговую декларацию.</p></section>';
  if(!storageOK)html+='<div class="notice warn-notice">Браузер не позволяет сохранять данные локально.</div>';
  s.innerHTML=html;
 }
+function renderMobile(){
+ const el=$('mobile-summary');if(!el)return;
+ let line='',sub='',action=btn('Сравнить','data-go="compare"','primary small');
+ const r=result();
+ if(!calc.valid){const e=errorsList()[0];line='Ошибка: '+(e?.label||'Проверьте данные');sub=e?.message||'';if(e)action=jumpButton(e.id,'Исправить');}
+ else if(waiting())line='Введите выручку и расходы';
+ else if(r){line=(calc.preliminary?'Предварительно · ':'')+(r.metrics.NP<0?'Наименьший убыток · ':'')+nameOf(r);sub=fmtMoney(r.metrics.NP);}
+ else line='Нет доступных вариантов';
+ el.innerHTML='<div class="mobile-summary-copy"><strong>'+esc(line)+'</strong><span>'+esc(sub)+'</span></div>'+action;
+}
+function syncStaff(){if(num(d.W)>0||num(d.n)>0){d.hasStaff='yes';const el=$('hasStaff');if(el)el.value='yes';}}
+function goField(id){
+ setTab(id.startsWith('cfg-')||id==='manualConfirmed'?'settings':'input');
+ const el=$(id);if(!el)return;
+ for(let parent=el.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
+ el.scrollIntoView({block:'center',behavior:'smooth'});el.focus({preventScroll:true});
+}
 const statusLabel=r=>r.status==='available'?'Доступен':r.status==='conditional'?'Условно':'Недоступен';
-const isBest=r=>calc.best.some(b=>b.id===r.id);
+const isBest=r=>calc.recommendation.some(b=>b.id===r.id);
 const statusBadge=r=>'<span class="status '+r.status+'">'+statusLabel(r)+'</span>';
 const changedNotice=()=>calc.configChanged?'<div class="notice warn-notice">Часть нормативных параметров изменена вручную. Проверьте их применимость в расчётном году.</div>':'';
 const notesHtml=r=>r.notes.length?'<details class="compact-details"><summary>Оговорки и проверки</summary><div class="details-inner">'+r.notes.map(t=>'<p class="subtext">'+esc(t)+'</p>').join('')+'</div></details>':'';
 function renderCompare(){
- const target=$('compare-content');if(!calc.valid){target.innerHTML=empty('Для сравнения исправьте исходные данные или настройки.')+btn('К исходным данным','data-go="input"');return}
- const b=calc.best[0],rs=calc.results, avail=rs.filter(r=>r.status==='available'), ranked=[...avail].sort((a,b)=>b.metrics.NP-a.metrics.NP);
+ const target=$('compare-content');if(!calc.valid){target.innerHTML=errorLinks();return}if(waiting()){target.innerHTML=empty('Введите выручку и расходы')+btn('К исходным данным','data-go="input"');return}
+ const b=result(),rs=calc.results, avail=rs.filter(r=>r.status==='available'), ranked=[...avail].sort((a,b)=>b.metrics.NP-a.metrics.NP);
  const kpi=(label,main,small='',best=false)=>'<div class="kpi '+(best?'best':'')+'"><div class="kpi-label">'+esc(label)+'</div><div class="kpi-main">'+esc(main)+'</div>'+(small?'<div class="kpi-small">'+esc(small)+'</div>':'')+'</div>';
- let html=changedNotice()+'<div class="kpi-grid">'+kpi('Лучший режим',b?b.label:'Не определён',b?b.vatLabel+(calc.best.length>1?' · несколько равных вариантов':''):'Недостаточно подтверждённых данных',!!b)+kpi('Максимальная чистая прибыль',b?fmtMoney(b.metrics.NP):'—',b?'Рентабельность '+pctFmt(b.metrics.margin):'',!!b)+kpi('Налоговая нагрузка',b?pctFmt(b.metrics.loadPercent):'—',b?fmtMoney(b.metrics.load)+' нетто':'')+kpi('Доступные режимы',String(calc.available)+' из '+rs.length,calc.conditional+' условно')+'</div>';
- if(calc.best.length>1)html+='<div class="notice">Равная максимальная прибыль: '+esc(bestNames())+'.</div>';
+ let html=changedNotice()+'<div class="kpi-grid">'+kpi(calc.preliminary?'Предварительно':'Лучший режим',b?b.label:'Не определён',b?b.vatLabel+(calc.recommendation.length>1?' · несколько равных вариантов':''):'Недостаточно подтверждённых данных',!!b)+kpi(b&&b.metrics.NP<0?'Наименьший убыток':calc.preliminary?'Расчётная прибыль (оценка)':'Максимальная чистая прибыль',b?fmtMoney(b.metrics.NP):'—',b?'Рентабельность '+pctFmt(b.metrics.margin):'',!!b)+kpi('Налоговая нагрузка',b?pctFmt(b.metrics.loadPercent):'—',b?fmtMoney(b.metrics.load)+' нетто':'')+kpi('Доступные режимы',String(calc.available)+' из '+rs.length,calc.conditional+' условно')+'</div>';
+ html+=conditionsHtml(b);
+ if(calc.recommendation.length>1)html+='<div class="notice">Равная максимальная прибыль: '+esc(bestNames())+'.</div>';
  html+=card('Сравнительная таблица','Чистая прибыль, налог и фискальная нагрузка. Недоступные режимы не участвуют в выборе.', '<div class="table-wrap compare-table"><table><thead><tr><th>Налоговый режим / НДС</th><th class="money">Чистая прибыль</th><th class="money">Налог</th><th class="money">Нагрузка, ₽</th><th class="money">Нагрузка, %</th><th>Применимость</th><th>Расчёт</th></tr></thead><tbody>'+rs.map(r=>{
- const m=r.metrics,top=isBest(r);return '<tr class="'+r.status+(top?' top':'')+'" data-result-id="'+r.id+'"><td class="regime">'+esc(r.label)+'<small>'+esc(r.vatLabel)+'</small>'+(top?'<span class="status best-badge">Максимум</span>':'')+'</td><td class="money"><strong>'+(m?fmtMoney(m.NP):'—')+'</strong></td><td class="money">'+(m?fmtMoney(m.T):'—')+'</td><td class="money">'+(m?fmtMoney(m.load):'—')+'</td><td class="money">'+(m?pctFmt(m.loadPercent):'—')+'</td><td class="status-cell">'+statusBadge(r)+(r.status!=='available'?'<span class="reason">'+esc(r.reason)+'</span>':'')+'</td><td>'+(m?btn('Детали','data-detail="'+r.id+'"','secondary small'):'—')+'</td></tr>'
- }).join('')+'</tbody></table></div><div class="result-mobile">'+rs.map(r=>{let m=r.metrics;return '<article class="result-card '+r.status+(isBest(r)?' top':'')+'" data-mobile-result="'+r.id+'"><div class="result-card-head"><div class="result-card-name">'+esc(r.label)+'<small>'+esc(r.vatLabel)+'</small></div>'+statusBadge(r)+'</div>'+(r.status!=='available'?'<p class="reason">'+esc(r.reason)+'</p>':'')+(m?'<div class="mobile-metrics"><div class="profit"><span>Чистая прибыль'+(isBest(r)?' · максимум':'')+'</span><strong>'+fmtMoney(m.NP)+'</strong></div><div><span>Налог</span><strong>'+fmtMoney(m.T)+'</strong></div><div><span>Нагрузка</span><strong>'+fmtMoney(m.load)+'</strong></div><div><span>Доля от поступлений</span><strong>'+pctFmt(m.loadPercent)+'</strong></div></div><div style="margin-top:10px">'+btn('Как рассчитано','data-detail="'+r.id+'"','secondary small')+'</div>':'')+'</article>'}).join('')+'</div><p class="subtext">Нагрузка — налог, личные взносы, взносы работодателя и сальдо НДС. Условные оценки исключены из рейтинга. Проверяйте право на применение режима, НДС и региональные льготы.</p>');
+ const m=r.metrics,top=isBest(r);return '<tr class="'+r.status+(top?' top':'')+'" data-result-id="'+r.id+'"><td class="regime">'+esc(r.label)+'<small>'+esc(r.vatLabel)+'</small>'+(top?'<span class="status '+(calc.preliminary?'conditional':'best-badge')+'">'+(calc.preliminary?'Предварительно':r.metrics.NP<0?'Наименьший убыток':'Максимум')+'</span>':'')+'</td><td class="money"><strong>'+(m?fmtMoney(m.NP):'—')+'</strong></td><td class="money">'+(m?fmtMoney(m.T):'—')+'</td><td class="money">'+(m?fmtMoney(m.load):'—')+'</td><td class="money">'+(m?pctFmt(m.loadPercent):'—')+'</td><td class="status-cell">'+statusBadge(r)+(r.status!=='available'?'<span class="reason">'+esc(r.reason)+'</span>':'')+'</td><td>'+(m?btn('Детали','data-detail="'+r.id+'"','secondary small'):'—')+'</td></tr>'
+ }).join('')+'</tbody></table></div><div class="result-mobile">'+rs.map(r=>{let m=r.metrics;return '<article class="result-card '+r.status+(isBest(r)?' top':'')+'" data-mobile-result="'+r.id+'"><div class="result-card-head"><div class="result-card-name">'+esc(r.label)+'<small>'+esc(r.vatLabel)+'</small></div>'+statusBadge(r)+'</div>'+(r.status!=='available'?'<p class="reason">'+esc(r.reason)+'</p>':'')+(m?'<div class="mobile-metrics"><div class="profit"><span>Чистая прибыль'+(isBest(r)?(calc.preliminary?' · предварительно':m.NP<0?' · наименьший убыток':' · максимум'):'')+'</span><strong>'+fmtMoney(m.NP)+'</strong></div><div><span>Налог</span><strong>'+fmtMoney(m.T)+'</strong></div><div><span>Нагрузка</span><strong>'+fmtMoney(m.load)+'</strong></div><div><span>Доля от поступлений</span><strong>'+pctFmt(m.loadPercent)+'</strong></div></div><div style="margin-top:10px">'+btn('Как рассчитано','data-detail="'+r.id+'"','secondary small')+'</div>':'')+'</article>'}).join('')+'</div><p class="subtext">Нагрузка — налог, личные взносы, взносы работодателя и сальдо НДС. Условный вариант с большей прибылью показан предварительно; подтверждённый результат указан отдельно. Диаграмма показывает только доступные режимы. Проверяйте право на применение режима, НДС и региональные льготы.</p>');
  let chart='';
  if(ranked.length){const all=ranked.map(r=>r.metrics.NP),lo=Math.min(0,...all),hi=Math.max(0,...all),span=hi-lo||1,zero=(-lo/span)*100;
  chart='<div class="chart" role="img" aria-label="Диаграмма чистой прибыли по доступным режимам">'+ranked.map(r=>{const n=r.metrics.NP,left=Math.min(zero,(n-lo)/span*100),width=Math.abs(n/span*100);return '<div class="chart-row"><div class="chart-label">'+esc(r.label)+'<small>'+esc(r.vatLabel)+'</small></div><div class="bar-area"><span class="bar-zero" style="left:'+Math.min(99.7,zero)+'%"></span><span class="bar '+(n<0?'negative ':'')+(isBest(r)?'best':'')+'" style="left:'+left+'%;width:'+Math.max(.15,width)+'%"></span></div><div class="chart-value">'+fmtMoney(n)+'</div></div>'}).join('')+'</div><p class="chart-caption">Только подтверждённо доступные варианты. Отрицательная прибыль отложена влево от нулевой оси.</p>';
@@ -160,11 +199,11 @@ function formulas(r){
  return blocks.join('');
 }
 function renderDetail(){
- const target=$('detail-content');if(!calc.valid){target.innerHTML=empty('Исправьте исходные данные или настройки.');return}
+ const target=$('detail-content');if(!calc.valid){target.innerHTML=errorLinks();return}if(waiting()){target.innerHTML=empty('Введите выручку и расходы');return}
  const rs=calc.results.filter(r=>r.metrics);if(!rs.length){target.innerHTML=empty('Нет доступных или условно рассчитанных вариантов.');return}
- let r=rs.find(r=>r.id===detailId)||calc.best[0]||rs[0];detailId=r.id;const m=r.metrics;
+ let r=rs.find(r=>r.id===detailId)||result()||rs[0];detailId=r.id;const m=r.metrics;
  let html='<div class="detail-toolbar"><div class="field"><label for="detail-select">Налоговый режим</label><select id="detail-select">'+rs.map(a=>'<option value="'+a.id+'" '+(r.id===a.id?'selected':'')+'>'+esc(a.label+' · '+a.vatLabel+(a.status==='conditional'?' · условно':''))+'</option>').join('')+'</select></div>'+statusBadge(r)+'</div>';
- if(r.status==='conditional')html+='<div class="notice warn-notice">'+esc(r.reason)+' Условная оценка, не участвует в выборе лучшего режима.</div>';
+ if(r.status==='conditional')html+=conditionsHtml(r);
  const pnl='<table class="pnl"><thead><tr><th>Показатель</th><th class="money">Сумма, ₽</th><th class="money">% выручки</th></tr></thead><tbody>'+pnlRow('Выручка без НДС',m.N,m)+pnlRow('Переменные расходы',-m.Ev,m)+rateBreakdown(m.vParts,'Расходы',m)+pnlRow('Валовая прибыль',m.grossProfit,m,'subtotal')+pnlRow('Постоянные расходы',-m.Ec,m)+rateBreakdown(m.cParts,'Расходы',m)+pnlRow('Операционная прибыль',m.P,m,'subtotal')+pnlRow(d.form==='kfh'?'Взносы за главу и членов КФХ':'Взносы ИП за себя',-m.I,m)+pnlRow('Налог',-m.T,m)+pnlRow('Чистая прибыль',m.NP,m,'total')+'</tbody></table><p class="subtext">Рентабельность чистой прибыли: '+pctFmt(m.margin)+'. Взносы работодателя уже учтены в постоянных расходах.</p>';
  html+='<div class="detail-layout"><div>'+card('Отчёт о прибылях и убытках','Годовые суммы. Расходы показаны со знаком минус.',pnl)+card('НДС и нагрузка','Справочно — эти суммы не вычитаются из прибыли повторно.','<dl class="mini-list">'+[['НДС с продаж',m.outgoing],['НДС к вычету',m.incoming],['НДС к уплате',m.VATdue],['Потенциальное возмещение / перенос',m.VATrefund],['Взносы работодателя',m.Weff],['Налоги и взносы без НДС',m.loadNoVat],['Фискальная нагрузка (нетто)',m.load]].map(([l,v])=>'<div><dt>'+esc(l)+'</dt><dd>'+exact(v)+'</dd></div>').join('')+'</dl>'+notesHtml(r))+'</div><div>'+card('Как рассчитано','Формулы с подставленными значениями.',formulas(r))+'</div></div>';
  target.innerHTML=html;save();
@@ -202,12 +241,15 @@ document.addEventListener('focusout',event=>{
 });
 document.addEventListener('click',event=>{
  const el=event.target.closest('button');if(!el)return;
+ if(el.dataset.jump){goField(el.dataset.jump);return}
  if(el.dataset.tab){setTab(el.dataset.tab);return}
- if(el.dataset.go){if(el.dataset.go==='compare'&&!calc.valid){recompute({showAll:true});if(Object.keys(calc.configErrors||{}).length)setTab('settings');else{setTab('input');const a=document.querySelector('[aria-invalid=true]');if(a){a.scrollIntoView({block:'center'});a.focus()}};return}setTab(el.dataset.go);return}
+ if(el.dataset.go){if(el.dataset.go==='compare'&&!calc.valid){const e=errorsList()[0];if(e)goField(e.id);return}setTab(el.dataset.go);return}
  if(el.dataset.detail){detailId=el.dataset.detail;setTab('detail');return}
- if(el.dataset.vatAll){const g=el.dataset.vatAll;for(const k of [5,7,10,22]){d[g+k]=k===22?'100':'0';const i=$(g+k);if(i)i.value=d[g+k]}markDemo();recompute({showAll:true});return}
+ if(el.dataset.vatAll){const g=el.dataset.vatAll;let rate='100';
+ if(g==='c'){try{const C=M.parsed(d.C),W=M.parsed(d.W);if(C.cmp(0)<=0||W.cmp(C)>0)rate='0';else{const fraction=C.sub(W).mul(100).div(C);rate=String(Number(fraction.n*10000n/fraction.d)/10000)}}catch(e){rate='0'}}
+ for(const k of [5,7,10,22]){d[g+k]=k===22?rate:'0';const i=$(g+k);if(i)i.value=d[g+k]}markDemo();recompute({showAll:true});return}
  if(el.id==='load-example'){d={...M.example};demo=true;touched.clear();$('demo-message').hidden=false;renderForm();recompute();$('live-status').textContent='Учебный пример загружен.';return}
- if(el.id==='reset-data'){if(!window.confirm('Сбросить исходные данные? Настройки ставок сохранятся.'))return;d={...M.blank};demo=false;touched.clear();$('demo-message').hidden=true;renderForm();recompute();$('live-status').textContent='Исходные данные сброшены.';return}
+ if(el.id==='reset-data'){if(!window.confirm('Сбросить исходные данные? Настройки ставок сохранятся.'))return;d={...M.blank,R:''};demo=false;touched.clear();$('demo-message').hidden=true;renderForm();recompute();$('live-status').textContent='Исходные данные сброшены.';return}
  if(el.id==='reset-settings'){if(!window.confirm('Восстановить проверенный набор параметров 2026 года?'))return;cfg={...M.defaultConfig};manualConfirmed=false;settingsTouched.clear();renderSettings();renderForm();recompute();return}
 });
 document.querySelector('.tabs').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();let i=tabs.indexOf(tab);i=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;setTab(tabs[i]);$('tab-'+tabs[i]).focus()});

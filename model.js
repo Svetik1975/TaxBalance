@@ -103,14 +103,14 @@
     const d=v.data,configChanged=Object.keys(defaultConfig).some(k=>c[k]!==defaultConfig[k]), regionalChanges=['usnD','usnDR','eshn'].some(k=>c[k]!==defaultConfig[k]), otherChanges=Object.keys(defaultConfig).some(k=>!['usnD','usnDR','eshn'].includes(k)&&c[k]!==defaultConfig[k]), R=d.R, vList=taxBaseExpenses(d.V,d,'v',c,false),cList=taxBaseExpenses(d.C,d,'c',c,false), V=d.V,C=d.C,W=d.W;
     function calcCandidate(o){
       const {mode,vat}=o,isUSN=mode.startsWith('usn'),isAUSN=mode.startsWith('ausn'),isES=mode==='eshn',general=vat==='general';
-      const fails=[],conds=[],notes=[],warn=s=>{if(!notes.includes(s))notes.push(s)}, fail=(priority,msg)=>fails.push({priority,msg}), cond=(priority,msg)=>conds.push({priority,msg}), limit=(priority,amount,cap,name)=>{if(q(amount).cmp(cap)>0)fail(priority,name+' '+(name==='Численность'?q(amount).value().toLocaleString('ru-RU')+' чел.':rub(amount))+' выше лимита '+(name==='Численность'?q(cap).value().toLocaleString('ru-RU')+' чел.':rub(cap))+'.')};
-      const confirm=(key,priority,negative,unknown)=>{if(d[key]==='no')fail(priority,negative);else if(d[key]!=='yes')cond(priority,unknown)};
+      const fails=[],conds=[],notes=[],warn=s=>{if(!notes.includes(s))notes.push(s)}, fail=(priority,msg)=>fails.push({priority,msg}), cond=(priority,msg,field='')=>conds.push({priority,msg,field}), limit=(priority,amount,cap,name)=>{if(q(amount).cmp(cap)>0)fail(priority,name+' '+(name==='Численность'?q(amount).value().toLocaleString('ru-RU')+' чел.':rub(amount))+' выше лимита '+(name==='Численность'?q(cap).value().toLocaleString('ru-RU')+' чел.':rub(cap))+'.')};
+      const confirm=(key,priority,negative,unknown)=>{if(d[key]==='no')fail(priority,negative);else if(d[key]!=='yes')cond(priority,unknown,key)};
       let specialRate=null, mix=false,N=R, outgoing=q(0), incoming=q(0),VATbalance=q(0), vatLabel='Без НДС',revParts=[];
       if(general){let r10=R.mul(pct(d.s10)),r22=R.sub(r10);let n10=r10.div(q(1).add(pct(c.vat10))),n22=r22.div(q(1).add(pct(c.vat22)));N=n10.add(n22);outgoing=R.sub(N);revParts=[{rate:c.vat10,gross:r10,net:n10},{rate:c.vat22,gross:r22,net:n22}].filter(a=>a.gross.cmp(0)>0);vatLabel='НДС '+(d.s10.cmp(0)===0?c.vat22+'%':d.s10.cmp(100)===0?c.vat10+'%':c.vat10+'% / '+c.vat22+'%')}
       if(vat==='special'){
         specialRate=d.prev!==null&&d.prev.cmp(L.vat5Limit)>0?c.vat7:c.vat5;
         const one=q(1).add(pct(specialRate));let g5=L.vat5Limit.mul(one);
-        if(specialRate===c.vat5&&R.cmp(g5)>0){mix=true;N=L.vat5Limit.add(R.sub(g5).div(q(1).add(pct(c.vat7))));cond(2,'Плановое превышение порога спецставки: переход '+c.vat5+'% → '+c.vat7+'% внутри года.');warn('Разделение оборота по порогу — учебная оценка. Фактическая ставка меняется со следующего месяца.');vatLabel='НДС '+c.vat5+'% → '+c.vat7+'% (оценка)';revParts=[{rate:c.vat5,gross:g5,net:L.vat5Limit},{rate:c.vat7,gross:R.sub(g5),net:N.sub(L.vat5Limit)}];}
+        if(specialRate===c.vat5&&R.cmp(g5)>0){mix=true;N=L.vat5Limit.add(R.sub(g5).div(q(1).add(pct(c.vat7))));cond(2,'Плановое превышение порога спецставки: переход '+c.vat5+'% → '+c.vat7+'% внутри года.','R');warn('Разделение оборота по порогу — учебная оценка. Фактическая ставка меняется со следующего месяца.');vatLabel='НДС '+c.vat5+'% → '+c.vat7+'% (оценка)';revParts=[{rate:c.vat5,gross:g5,net:L.vat5Limit},{rate:c.vat7,gross:R.sub(g5),net:N.sub(L.vat5Limit)}];}
         else {N=R.div(one);vatLabel='НДС '+specialRate+'%';revParts=[{rate:specialRate,gross:R,net:N}];}outgoing=R.sub(N);
       }
       let vParts=general?taxBaseExpenses(V,d,'v',c,true):vList,cParts=general?taxBaseExpenses(C,d,'c',c,true):cList, Ev=sum(vParts.map(a=>a.net)),Ec=sum(cParts.map(a=>a.net)),Weff=W;
@@ -120,10 +120,19 @@
       const grossProfit=N.sub(Ev),P=grossProfit.sub(Ec);
       if(isUSN){
         limit(1,N,L.usnIncome,'Доход');limit(3,d.n,c.usnStaff,'Численность');limit(4,d.os,L.usnOS,'Стоимость ОС');if(d.form==='ooo'&&d.share.cmp(c.legalShare)>0)fail(5,'Доля участия юрлиц '+d.share.value()+'% выше лимита '+c.legalShare+'%.');
-        if(d.prev===null){cond(2,'Не указан доход предыдущего года.');warn('Расчёт на полный год условный; ставка и право на освобождение требуют подтверждения.')}
-        else if(d.prev.cmp(c.usnVatExempt)<=0){
+        // Annual comparison: an entirely VAT-free USN year is excluded once planned receipts exceed the exemption threshold.
+        // The VAT-paying alternatives retain a provisional status when the actual transition month or last year's income is unknown.
+        if(vat==='free'&&R.cmp(c.usnVatExempt)>0)fail(2,'При выручке выше '+rub(c.usnVatExempt)+' появляется НДС. Вариант без НДС за полный год недоступен.');
+        if(d.prev===null){
+          cond(2,'Укажите доход предыдущего года.','prev');
+          warn('Оценка за полный год; ставка и право на освобождение требуют подтверждения.');
+          if(R.cmp(c.usnVatExempt)>0&&vat!=='free'){cond(2,'Оценка за полный год: если порог превышен в текущем году, НДС платят со следующего месяца после превышения.','R');}
+        }else if(d.prev.cmp(c.usnVatExempt)<=0){
           if(R.cmp(c.usnVatExempt)<=0){if(vat!=='free')fail(2,'При доходе до '+rub(c.usnVatExempt)+' освобождение от НДС обязательно.');}
-          else {cond(2,'Превышение порога освобождения УСН в течение года.');warn('Условный расчёт полного года: НДС возникает с месяца, следующего за превышением. Дата и фактическая сумма без помесячных данных неизвестны.')}
+          else if(vat!=='free'){
+            cond(2,'Оценка за полный год: НДС платят со следующего месяца после превышения.','R');
+            warn('Дата и фактическая сумма НДС без помесячных данных неизвестны. При превышении в декабре НДС возникает в следующем году.');
+          }
         }else{if(vat==='free')fail(2,'Доход предыдущего года превышает порог освобождения '+rub(c.usnVatExempt)+'.');if(vat==='special'&&d.prev.cmp(L.usnIncome)>0)fail(2,'Доход предыдущего года выше предела специальной ставки.');}
         if(vat==='special')confirm('vatSpecialOK',7,'Выбор специальной ставки не разрешён.','Не подтверждено право выбора специальной ставки.');
         if(vat==='general')confirm('vatGeneralOK',7,'Выбор общих ставок не разрешён.','Не подтверждено право выбора общих ставок.');
@@ -134,7 +143,7 @@
         if(d.form==='ooo'){limit(4,d.osAusn,c.ausnOs,'Стоимость ОС');if(d.share.cmp(c.legalShare)>0)fail(5,'Доля участия юрлиц '+d.share.value()+'% выше лимита '+c.legalShare+'%.')}
         confirm('ausnOk',7,'Регион, деятельность или другие условия не допускают АУСН.','Не подтверждены регион, деятельность и условия АУСН.');
         confirm('entryAUSN',7,'Не выполнены условия перехода на АУСН.','Не подтверждены условия перехода на АУСН.');
-        if(mode==='ausnDR'){warn('АУСН: годовая оценка при равномерных доходах и расходах. Налог рассчитывается за каждый месяц, фактическая сумма может отличаться.');if(d.ausnEven!=='yes')cond(7,'Не подтверждена равномерность доходов и расходов АУСН.');}
+        if(mode==='ausnDR'){warn('АУСН: годовая оценка при равномерных доходах и расходах. Налог рассчитывается за каждый месяц, фактическая сумма может отличаться.');if(d.ausnEven!=='yes')cond(7,'Не подтверждена равномерность доходов и расходов АУСН.','ausnEven');}
       }else if(mode==='osno'){
         if(vat==='free'){warn('Освобождение от НДС на ОСНО: '+rub(c.osno3)+' за каждые три последовательных месяца; '+rub(L.osnoAnnual)+' за год — только при равномерной выручке.');limit(2,R,L.osnoAnnual,'Выручка');confirm('osnoExempt',7,'Право на освобождение по ст. 145 НК РФ отсутствует.','Не подтверждено освобождение по ст. 145 НК РФ.');}
       }else if(isES){
@@ -143,25 +152,25 @@
           if(d.agriShare.cmp(c.agriShare)<0){
             const exceptionApplicable=Number(c.year)>=2026&&Number(c.year)<=2028;
             if(d.agriException==='yes'&&exceptionApplicable)warn('Применяется подтверждённое исключение пп. 5 п. 2 ст. 346.2 НК РФ.');
-            else if(d.agriException==='unknown'&&exceptionApplicable)cond(6,'Доля ниже '+c.agriShare+'%, право на исключение не подтверждено.');
+            else if(d.agriException==='unknown'&&exceptionApplicable)cond(6,'Доля ниже '+c.agriShare+'%, право на исключение не подтверждено.','agriException');
             else fail(6,'Доля профильного дохода '+d.agriShare.value()+'% ниже '+c.agriShare+'%.');
           }
           if(d.agriPrev==='no'&&!(d.agriException==='yes'&&c.year>=2026&&c.year<=2028))fail(6,'Не выполнен критерий сельхоздоходов за предшествующий период.');
-          else if(d.agriPrev!=='yes'&&!(d.agriException==='yes'&&c.year>=2026&&c.year<=2028)&&!d.isNew)cond(6,'Не подтверждён критерий сельхоздоходов за требуемый период.');
+          else if(d.agriPrev!=='yes'&&!(d.agriException==='yes'&&c.year>=2026&&c.year<=2028)&&!d.isNew)cond(6,'Не подтверждён критерий сельхоздоходов за требуемый период.','agriPrev');
           const stat=d.eshnVAT,prior=d.prevESHN,over=R.cmp(c.eshnVatExempt)>0;
           if(vat==='free'){
             if(stat==='lost')fail(2,'После утраты права повторное освобождение на ЕСХН недоступно.');
-            else if(stat==='unknown')cond(2,'Неизвестен статус освобождения ЕСХН от НДС.');
-            else if(stat!=='first'&&prior===null)cond(2,'Не указан доход от реализации на ЕСХН за предыдущий год.');
+            else if(stat==='unknown')cond(2,'Неизвестен статус освобождения ЕСХН от НДС.','eshnVAT');
+            else if(stat!=='first'&&prior===null)cond(2,'Не указан доход от реализации на ЕСХН за предыдущий год.','prevESHN');
             else if(stat!=='first'&&prior.cmp(c.eshnVatExempt)>0)fail(2,'Доход реализации на ЕСХН за предыдущий год выше '+rub(c.eshnVatExempt)+'.');
             if(over)fail(2,'Годовая выручка превышает лимит освобождения ЕСХН '+rub(c.eshnVatExempt)+'.');
             warn('Освобождение ЕСХН добровольное при наличии права и уведомлении; 60 млн — лимит освобождения, не режима.');
           }else{
             if(stat==='used'){
-              if(prior!==null&&prior.cmp(c.eshnVatExempt)>0){cond(2,'Указано действующее освобождение, но доход предыдущего года выше лимита. Уточните статус.');}
-              else if(over){cond(2,'Освобождение ЕСХН утрачивается в месяце превышения.');warn('Оценка НДС за полный год: точная сумма зависит от месяца превышения.')}
+              if(prior!==null&&prior.cmp(c.eshnVatExempt)>0){cond(2,'Указано действующее освобождение, но доход предыдущего года выше лимита. Уточните статус.','eshnVAT');}
+              else if(over){cond(2,'Освобождение ЕСХН утрачивается в месяце превышения.','R');warn('Оценка НДС за полный год: точная сумма зависит от месяца превышения.')}
               else fail(2,'Используемое освобождение ЕСХН нельзя прекратить добровольно.');
-            }else if(stat==='unknown')cond(2,'Неизвестно, использовалось ли освобождение ЕСХН.');
+            }else if(stat==='unknown')cond(2,'Неизвестно, использовалось ли освобождение ЕСХН.','eshnVAT');
           }
           confirm('entryESHN',7,'Не выполнены прочие условия ЕСХН / перехода.','Не подтверждены прочие условия ЕСХН / перехода.');
         }
@@ -187,34 +196,38 @@
       }else if(mode==='ausnD'){effectiveRate=c.ausnD;base=N;baseLabel='Налоговая база: выручка';T=regular=N.mul(pct(effectiveRate));formula='Налог = выручка × ставка АУСН';
       }else if(mode==='ausnDR'){effectiveRate=c.ausnDR;regular=max(P,0).mul(pct(effectiveRate));minimum=N.mul(pct(c.ausnMin));T=max(regular,minimum);base=max(P,0);formula='Налог ≈ MAX(операционная прибыль × ставка, выручка × минимальная ставка)';
       }else if(mode==='osno'){
-        if(d.form==='ooo'){effectiveRate=c.profit;if(d.agri&&d.agriProfit==='yes'&&(d.agriShare.cmp(c.agriShare)>=0||(d.agriException==='yes'&&c.year>=2026&&c.year<=2028)))effectiveRate=c.agriProfit;else if(d.agri&&['mixed','unknown'].includes(d.agriProfit)){cond(7,'Необходим раздельный учёт сельскохозяйственной и иной прибыли ООО.');warn('Условная оценка по общей ставке налога на прибыль.')}
-          else if(d.agri&&d.agriProfit==='yes'){cond(7,'Не подтверждён статус сельхозтоваропроизводителя для налога на прибыль.');}
+        if(d.form==='ooo'){effectiveRate=c.profit;if(d.agri&&d.agriProfit==='yes'&&(d.agriShare.cmp(c.agriShare)>=0||(d.agriException==='yes'&&c.year>=2026&&c.year<=2028)))effectiveRate=c.agriProfit;else if(d.agri&&['mixed','unknown'].includes(d.agriProfit)){cond(7,'Необходим раздельный учёт сельскохозяйственной и иной прибыли ООО.','agriProfit');warn('Условная оценка по общей ставке налога на прибыль.')}
+          else if(d.agri&&d.agriProfit==='yes'){cond(7,'Не подтверждён статус сельхозтоваропроизводителя для налога на прибыль.','agriShare');}
           T=regular=base.mul(pct(effectiveRate));formula='Налог на прибыль = MAX(операционная прибыль, 0) × ставка';
         }else{effectiveRate=null;let entitled=false;
           if(d.form==='kfh'){
             const age=Number(c.year)-d.regYear.value();if(age>=0&&age<5){
               if(d.kfhExempt==='yes'){entitled=true;base=q(0);warn('Пятилетнее освобождение НДФЛ применено только при подтверждении квалифицируемых доходов всех членов КФХ.')}
-              else if(d.kfhExempt==='mixed'||d.kfhExempt==='unknown'){cond(7,'Требуется раздельный расчёт НДФЛ по лицам и видам дохода.');warn('Условная оценка без частичного освобождения.')}
+              else if(d.kfhExempt==='mixed'||d.kfhExempt==='unknown'){cond(7,'Требуется раздельный расчёт НДФЛ по лицам и видам дохода.','kfhExempt');warn('Условная оценка без частичного освобождения.')}
             }
-            if(!entitled&&d.m.cmp(1)>0&&d.kfhSingleTaxpayer!=='yes'){cond(7,'Не подтверждено, что облагаемая база относится к одному налогоплательщику.');warn('Условная оценка НДФЛ на агрегированной базе.')}
+            if(!entitled&&d.m.cmp(1)>0&&d.kfhSingleTaxpayer!=='yes'){cond(7,'Не подтверждено, что облагаемая база относится к одному налогоплательщику.','kfhSingleTaxpayer');warn('Условная оценка НДФЛ на агрегированной базе.')}
           }
           T=regular=ndfl(base,c);formula=entitled?'НДФЛ = 0 (подтверждённая льгота п. 14 ст. 217 НК РФ)':'НДФЛ = сумма налога по ступеням прогрессивной шкалы';
         }
       }
       T=T.round(0);
       const NP=P.sub(I).sub(T),loadNoVat=T.add(I).add(Weff),load=loadNoVat.add(VATbalance);
-      if(otherChanges&&!options.manualConfirmed)cond(8,'Нормативные параметры изменены вручную и не подтверждены.');
+      if(otherChanges&&!options.manualConfirmed)cond(8,'Нормативные параметры изменены вручную и не подтверждены.','manualConfirmed');
       if(configChanged)warn('Часть параметров изменена вручную. Сверьте действующее законодательство; проверенный базовый набор — 2026 год.');
       fails.sort((a,b)=>a.priority-b.priority);conds.sort((a,b)=>a.priority-b.priority);
       const status=fails.length?'unavailable':conds.length?'conditional':'available';
       const reason=(fails[0]||conds[0]||{}).msg||'Критерии модели выполнены.';
       const clean=a=>a.map(({rate,gross,net,vat})=>({rate,gross:gross.value(),net:net.value(),vat:vat?.value()??0}));
-      return {...o,vatLabel,status,reason,notes:[...new Set([...fails.slice(1).map(t=>t.msg),...conds.slice(fails.length?0:1).map(t=>t.msg),...notes])],metrics:status==='unavailable'?null:{
+      return {...o,vatLabel,status,reason,conditions:conds.map(({msg,field})=>({message:msg,field})),notes:[...new Set([...fails.slice(1).map(t=>t.msg),...conds.slice(fails.length?0:1).map(t=>t.msg),...notes])],metrics:status==='unavailable'?null:{
         R:R.value(),N:N.value(),Ev:Ev.value(),Ec:Ec.value(),grossProfit:grossProfit.value(),P:P.value(),I:I.value(),ownFixed:ownFixed.value(),ownExtra:ownExtra.value(),extraBase:extraBase.value(),T:T.value(),regular:regular.value(),minimum:minimum.value(),deduction:deduction.value(),base:base.value(),baseLabel,NP:NP.round(2).value(),Weff:Weff.value(),outgoing:outgoing.round(2).value(),incoming:incoming.round(2).value(),VATbalance:VATbalance.round(2).value(),VATdue:max(VATbalance,0).round(2).value(),VATrefund:max(VATbalance.mul(-1),0).round(2).value(),loadNoVat:loadNoVat.value(),load:load.round(2).value(),margin:N.cmp(0)===0?null:NP.div(N).mul(100).value(),loadPercent:R.cmp(0)===0?null:load.div(R).mul(100).value(),effectiveRate,formula,revParts:clean(revParts),vParts:clean(vParts),cParts:clean(cParts), specialRate,mix}};
     }
     const results=candidates.map(calcCandidate),available=results.filter(r=>r.status==='available');
     const highest=available.length?Math.max(...available.map(r=>r.metrics.NP)):null;
-    return {valid:true,errors:{},configErrors:{},results,best:available.filter(r=>r.metrics.NP===highest),available:available.length,conditional:results.filter(r=>r.status==='conditional').length,configChanged,regionalChanges,otherChanges,limits:Object.fromEntries(Object.entries(L).map(([k,z])=>[k,z.value()]))};
+    const best=available.filter(r=>r.metrics.NP===highest);
+    const approximate=results.filter(r=>r.status==='conditional'&&r.metrics).sort((a,b)=>b.metrics.NP-a.metrics.NP);
+    const preliminary=approximate.length>0&&(!best.length||approximate[0].metrics.NP>highest);
+    const recommendation=preliminary?approximate.filter(r=>r.metrics.NP===approximate[0].metrics.NP):best;
+    return {valid:true,errors:{},configErrors:{},results,best,preliminary,recommendation,available:available.length,conditional:results.filter(r=>r.status==='conditional').length,configChanged,regionalChanges,otherChanges,limits:Object.fromEntries(Object.entries(L).map(([k,z])=>[k,z.value()]))};
   }
   return {Q,q,parsed,defaultConfig,example,blank,fm,modes,candidates,configGroups,configDerived,validate,validateConfig,ndfl,evaluate};
 });

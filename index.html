@@ -4,9 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Для определения системы налогообложения.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://svetik1975.github.io/TaxBalance/">
+  <meta property="og:title" content="Налоговый калькулятор — TaxBalance">
+  <meta property="og:description" content="Сравните налоговые режимы для ИП, ООО и глав КФХ. Рассчитайте чистую прибыль, налоги и взносы.">
+  <meta property="og:image" content="https://svetik1975.github.io/TaxBalance/preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="TaxBalance — Налоговый калькулятор">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#4d382b">
   <title>Налоговый калькулятор</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=2.2">
 </head>
 <body>
   <header class="masthead">
@@ -15,7 +24,7 @@
         <div class="brand-symbol" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
         <div><div class="brand-name">TaxBalance</div><h1>Налоговый калькулятор</h1><p>Для определения системы налогообложения</p></div>
       </div>
-      <div class="head-meta"><span>Расчётный год</span><strong id="header-year">2026</strong><small>Версия 2.1</small></div>
+      <div class="head-meta"><span>Расчётный год</span><strong id="header-year">2026</strong><small>Версия 2.2</small></div>
     </div>
   </header>
   <div class="nav-shell">
@@ -30,7 +39,7 @@
     <div id="runtime-error" class="notice error-notice" hidden role="alert"></div>
     <section id="panel-input" role="tabpanel" aria-labelledby="tab-input">
       <div class="section-head"><div><h2>Исходные данные</h2><p>Введите показатели за календарный год. Суммы — в рублях.</p></div><div class="actions"><button class="button secondary" id="load-example" type="button">Загрузить пример</button><button class="button ghost" id="reset-data" type="button">Сбросить</button></div></div>
-      <div id="demo-message" class="notice demo-notice">Загружен учебный пример из ТЗ. Замените значения и проверьте подтверждения условий перед применением результатов.</div>
+      <div id="demo-message" class="notice demo-notice">Загружен учебный пример. Замените значения и проверьте подтверждения условий перед применением результатов.</div>
       <div class="input-layout"><div id="form-container"></div><aside class="sidebar" id="sidebar"></aside></div>
     </section>
     <section id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
@@ -47,8 +56,9 @@
     </section>
   </main>
   <footer><div class="wrap footer-inner"><span>TaxBalance · расчётная модель для сравнения</span><span>Данные сохраняются только в этом браузере.</span></div></footer>
+  <aside id="mobile-summary" class="mobile-summary" aria-label="Краткий результат"></aside>
   <div id="live-status" class="sr-only" aria-live="polite"></div>
-  <script src="./model.js?v=2.1" defer></script>
-  <script src="./app.js?v=2.1" defer></script>
+  <script src="./model.js?v=2.2" defer></script>
+  <script src="./app.js?v=2.2" defer></script>
 </body>
 </html>
