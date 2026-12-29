@@ -17,3 +17,14 @@
 @media print{.mobile-summary{display:none!important}body{padding-bottom:0}}
 .checkline input[aria-invalid=true]{outline:2px solid #b95b51;outline-offset:2px}
 @media(max-width:720px){input,select,button{scroll-margin-bottom:126px}}
+
+/* TaxBalance 2.3: detail ranking and contribution reconciliation. */
+.detail-toolbar{align-items:center}
+.detail-toolbar .field{flex:1 1 270px;min-width:0}
+.detail-rank{flex:1 1 260px;min-width:0;padding:10px 12px;border:1px solid #d9cbb9;background:#f8f3eb;border-radius:9px;color:#5d4737;line-height:1.35;overflow-wrap:break-word}
+.detail-rank strong{display:block;font-size:.86rem}
+.detail-rank small{display:block;font-size:.76rem;margin-top:4px}
+.detail-rank.good{background:var(--green-bg);border-color:#c8d5c2;color:#41603e}
+.detail-rank.pending{background:#faf1df;border-color:#e2cba0;color:#79551c}
+.pnl .adjustment td:first-child{padding-left:14px;color:#68523d}
+@media(max-width:720px){.detail-rank{flex-basis:100%;padding:10px 11px}.detail-toolbar .field{flex-basis:100%}}

@@ -54,12 +54,12 @@ const sourceLinks=[
 function renderForm(){
   const isK=d.form==='kfh',ooo=d.form==='ooo',agri=isK||d.agri;
   let html=card('Категория налогоплательщика','', '<div class="choice-grid" role="radiogroup" aria-label="Категория">'+[['ip','ИП','Предприниматель'],['ooo','ООО','Организация'],['kfh','ИП — глава КФХ','Фермерское хозяйство']].map(([k,l,s])=>'<label class="choice"><input type="radio" name="form" data-field="form" data-source="data" value="'+k+'" '+(d.form===k?'checked':'')+'><span>'+l+'<small>'+s+'</small></span></label>').join('')+'</div>'+(!isK?field('agri','Сельскохозяйственная деятельность',{check:true}):'<p class="info-line">Для главы КФХ учитываются фиксированные взносы за всех членов хозяйства. АУСН недоступна.</p>'));
-  html+=card('Доходы и расходы','Введите суммы, включая НДС, если он предъявлен покупателю или поставщиком.',grid(field('R','Выручка за год',{unit:'₽',hint:'Общая сумма поступлений покупателей за календарный год.'})+field('V','Переменные расходы за год',{unit:'₽',hint:'Сырьё, закупки и другие переменные расходы.'})+field('C','Постоянные расходы за год',{unit:'₽',hint:'Включают взносы за работников. Личные взносы ИП или КФХ не включайте.'})+field('W','Взносы за работников за год',{unit:'₽',hint:ooo?'Учитываются в постоянных расходах; включите взносы за директора.':'Включены в постоянные расходы без НДС, включая травматизм.'})));
+  html+=card('Доходы и расходы','Введите суммы, включая НДС, если он предъявлен покупателю или поставщиком.',grid(field('R','Выручка за год',{unit:'₽',hint:'Ожидаемая выручка за расчётный год с учётом НДС (если он предъявлен). Задаёт масштаб расчёта на текущий год. При изменении сверьте «Доход за предыдущий год без НДС» в блоке «Условия применения» — он проверяется отдельно для лимитов, ставок и сценариев.'})+field('V','Переменные расходы за год',{unit:'₽',hint:'Сырьё, закупки и другие переменные расходы.'})+field('C','Постоянные расходы за год',{unit:'₽',hint:'Включают взносы за работников. Личные взносы ИП или КФХ не включайте.'})+field('W','Взносы за работников за год',{unit:'₽',hint:ooo?'Учитываются в постоянных расходах; включите взносы за директора.':'Включены в постоянные расходы без НДС, включая травматизм.'})));
   html+=card('НДС по продажам и расходам','При общих ставках входящий НДС по подтверждённым покупкам принимается к вычету.',field('s10','Доля продаж с пониженной общей ставкой '+fmt(num(cfg.vat10))+'%',{unit:'%',hint:'Доля от суммы платежей с НДС. Остальные продажи — по основной ставке '+fmt(num(cfg.vat22))+'%. Ставка зависит от вида продукции.'})+
     ['v','c'].map((g,i)=>'<div class="vat-row-head"><span>'+['Переменные расходы','Постоянные расходы'][i]+'</span>'+btn('Все с НДС '+fmt(num(cfg.vat22))+'%','data-vat-all="'+g+'"','secondary small')+'</div><div class="vat-grid">'+[5,7,10,22].map(k=>field(g+k,'НДС '+fmt(num(cfg['vat'+k]))+'%',{unit:'%'})).join('')+'</div><div class="vat-residue" id="residue-'+g+'">Остаток без НДС: —</div>').join('')+
     '<p class="info-line">Доли каждой группы не должны превышать 100%. Взносы за сотрудников относятся к расходам без НДС.</p>');
   html+=card('Работники и ограничения','Для определения доступности спецрежимов.',grid(field('n','Средняя численность работников за год',{unit:'чел.',hint:isK?'Членов КФХ не включайте, если они не наёмные работники.':''})+field('hasStaff','Выплаты работникам или подрядчикам',{select:yn,hint:'Влияют на вычет УСН и травматизм АУСН.'})+field('os','Стоимость основных средств на конец года',{unit:'₽',hint:'Балансовая стоимость для УСН; для АУСН — остаточная стоимость.'})+(ooo?field('share','Доля участия юридических лиц',{unit:'%'}):''))+(ooo?field('separateOS','Для АУСН остаточная стоимость ОС отличается',{check:true})+(d.separateOS?grid(field('osAusn','Остаточная стоимость ОС для АУСН',{unit:'₽'})):''):''));
-  html+=card('Условия применения','Подтвердите критерии, которые невозможно определить по годовым суммам.',field('isNew','Вновь зарегистрированный бизнес в расчётном году',{check:true})+grid((!d.isNew?field('prev','Доход за предыдущий год без НДС',{unit:'₽',placeholder:'Неизвестно',hint:'Доход, определяемый по правилам НК РФ, не прибыль.'}):'<div class="info-line">Для проверки порога УСН доход предыдущего года = 0.</div>')+field('entryUSN','Прочие условия УСН и перехода выполнены',{select:tri,hint:'Уведомление, допустимые виды деятельности, отсутствие запрещённых филиалов; для ООО — лимит за 9 месяцев.'})+field('osnoExempt','Подтверждено право на освобождение ОСНО от НДС',{select:tri,hint:'Не более '+fmt(num(cfg.osno3))+' ₽ за каждые 3 последовательных месяца; годовой порог — только оценка.'}))+
+  html+=card('Условия применения','Подтвердите критерии, которые невозможно определить по годовым суммам.',field('isNew','Вновь зарегистрированный бизнес в расчётном году',{check:true})+grid((!d.isNew?field('prev','Доход за предыдущий год без НДС',{unit:'₽',placeholder:'Неизвестно',hint:'Доход за прошлый год без НДС по правилам НК РФ (не прибыль) — фактический или заданный для проверяемого сценария. По нему оцениваются лимиты и условия применения режимов и ставок НДС; не подставляйте сюда плановую выручку текущего года. Для нового бизнеса отметьте чекбокс выше.'}):'<div class="info-line">Для проверки порога УСН доход предыдущего года = 0.</div>')+field('entryUSN','Прочие условия УСН и перехода выполнены',{select:tri,hint:'Уведомление, допустимые виды деятельности, отсутствие запрещённых филиалов; для ООО — лимит за 9 месяцев.'})+field('osnoExempt','Подтверждено право на освобождение ОСНО от НДС',{select:tri,hint:'Не более '+fmt(num(cfg.osno3))+' ₽ за каждые 3 последовательных месяца; годовой порог — только оценка.'}))+
     details('Условия выбора ставок НДС на УСН',grid(field('vatSpecialOK','Выбор специальных ставок разрешён',{select:tri,hint:'С учётом ранее выбранной ставки и требований ст. 164 НК РФ.'})+field('vatGeneralOK','Выбор общих ставок разрешён',{select:tri,hint:'С учётом ограничений на отказ от специальных ставок.'})))+
     (!isK?details('Условия АУСН',grid(field('ausnOk','Регион, деятельность и ограничения допускают АУСН',{select:tri,hint:'Включая уполномоченные банки, форму выплат, ограничения по численности каждого месяца.'})+field('entryAUSN','Условия перехода на АУСН соблюдены',{select:tri})+field('ausnEven','Доходы и расходы равномерны по месяцам',{select:tri,hint:'Для годовой оценки АУСН «Доходы − расходы».'})),true):''));
   if(agri){
@@ -126,6 +126,9 @@ function conditionsHtml(r){
  const conditions=r.conditions||[];
  return '<div class="notice warn-notice"><strong>Что нужно проверить</strong><ul class="check-list">'+conditions.map(e=>'<li>'+(e.field?jumpButton(e.field,e.message):esc(e.message))+'</li>').join('')+'</ul><p class="subtext">Предварительная оценка, не подтверждение права на режим.</p>'+(calc.best.length?'<p class="subtext">Лучший подтверждённый вариант: '+esc(nameOf(calc.best[0]))+' — '+fmtMoney(calc.best[0].metrics.NP)+'.</p>':'')+'</div>';
 }
+// Preserve action buttons across blur/recompute so a pending click is not lost.
+const renderedMarkup=new WeakMap();
+function stableMarkup(el,html){if(renderedMarkup.get(el)!==html){el.innerHTML=html;renderedMarkup.set(el,html);}}
 function renderSidebar(){
  const s=$('sidebar');if(!s)return;
  let vals=[];for(const [k,l] of [['R','Выручка'],['V','Переменные расходы'],['C','Постоянные расходы']]){try{vals.push([l,fmtMoney(M.parsed(d[k]).value())])}catch(e){vals.push([l,'—'])}}
@@ -138,7 +141,7 @@ function renderSidebar(){
  else html+='<div class="summary-best unknown"><strong>Нет доступных или условных вариантов</strong></div>';
  html+='<hr class="divider">'+btn('Сравнить налоговые режимы','data-go="compare"','primary full')+'<p class="subtext">Годовая оценка для выбора режима. Не заменяет налоговую декларацию.</p></section>';
  if(!storageOK)html+='<div class="notice warn-notice">Браузер не позволяет сохранять данные локально.</div>';
- s.innerHTML=html;
+ stableMarkup(s,html);
 }
 function renderMobile(){
  const el=$('mobile-summary');if(!el)return;
@@ -148,14 +151,15 @@ function renderMobile(){
  else if(waiting())line='Введите выручку и расходы';
  else if(r){line=(calc.preliminary?'Предварительно · ':'')+(r.metrics.NP<0?'Наименьший убыток · ':'')+nameOf(r);sub=fmtMoney(r.metrics.NP);}
  else line='Нет доступных вариантов';
- el.innerHTML='<div class="mobile-summary-copy"><strong>'+esc(line)+'</strong><span>'+esc(sub)+'</span></div>'+action;
+ stableMarkup(el,'<div class="mobile-summary-copy"><strong>'+esc(line)+'</strong><span>'+esc(sub)+'</span></div>'+action);
 }
 function syncStaff(){if(num(d.W)>0||num(d.n)>0){d.hasStaff='yes';const el=$('hasStaff');if(el)el.value='yes';}}
 function goField(id){
- setTab(id.startsWith('cfg-')||id==='manualConfirmed'?'settings':'input');
+ const destination=id.startsWith('cfg-')||id==='manualConfirmed'?'settings':'input';
+ if(tab!==destination)setTab(destination);
  const el=$(id);if(!el)return;
  for(let parent=el.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
- el.scrollIntoView({block:'center',behavior:'smooth'});el.focus({preventScroll:true});
+ el.focus({preventScroll:true});el.scrollIntoView({block:'center',behavior:'smooth'});
 }
 const statusLabel=r=>r.status==='available'?'Доступен':r.status==='conditional'?'Условно':'Недоступен';
 const isBest=r=>calc.recommendation.some(b=>b.id===r.id);
@@ -180,20 +184,55 @@ function renderCompare(){
  html+='<div class="notice">Сравнительный расчёт за год. Не проверены все специальные запреты, фактические даты перехода, особые расходы, распределение доходов между лицами и региональные льготы. АУСН «Доходы − расходы» — годовая оценка при равномерных показателях.</div>';
  target.innerHTML=html;
 }
-function pnlRow(label,val,m,cls=''){return '<tr class="'+cls+'"><td>'+esc(label)+'</td><td class="money">'+fmtMoney(val)+'</td><td class="money">'+pctFmt(m.N===0?null:val/m.N*100)+'</td></tr>'}
+function pnlRow(label,val,m,cls='',signed=false){return '<tr class="'+cls+'"><td>'+esc(label)+'</td><td class="money">'+(signed&&val>0?'+':'')+fmtMoney(val)+'</td><td class="money">'+pctFmt(m.N===0?null:val/m.N*100)+'</td></tr>'}
 function rateBreakdown(parts,prefix,m){return parts.filter(a=>Math.abs(a.gross)>0.000001).map(a=>pnlRow(prefix+(a.rate?' с НДС '+fmt(num(cfg['vat'+a.rate]))+'%':' без НДС'),-a.net,m,'subrow')).join('')}
+function detailRank(r){
+ const confirmed=calc.best[0],leader=calc.recommendation[0],reference=confirmed||leader;
+ const delta=reference?Math.round((r.metrics.NP-reference.metrics.NP)*100)/100:0;
+ const gap=n=>{const amount=Math.round(Math.abs(n)*100)/100;return Number.isInteger(amount)?fmtMoney(amount):exact(amount);};
+ let headline='',description='',tone='neutral';
+ if(r.status==='available'){
+   const optimal=calc.best.some(b=>b.id===r.id);
+   headline=optimal?'Оптимальный среди доступных':'Не оптимальный среди доступных';
+   tone=optimal?'good':'neutral';
+   description=optimal?(calc.best.length>1?'Несколько режимов с одинаковым лучшим результатом.':'Лучший подтверждённый результат по чистой прибыли.'):
+     'На '+gap(delta)+' меньше чистой прибыли, чем '+nameOf(confirmed)+'.';
+   if(calc.preliminary&&leader)description+=' Предварительный лидер: '+nameOf(leader)+'; преимущество над выбранным: '+gap(leader.metrics.NP-r.metrics.NP)+'.';
+ }else{
+   tone='pending';
+   headline=isBest(r)?'Предварительно · потенциальный лидер':'Условный вариант · требует подтверждения';
+   if(reference&&delta!==0)description=(delta>0?'На '+gap(delta)+' больше':'На '+gap(delta)+' меньше')+' чистой прибыли, чем '+(confirmed?'у лучшего доступного: ':'у предварительного лидера: ')+nameOf(reference)+'.';
+   else if(reference&&r.id!==reference.id)description='Равный результат с '+nameOf(reference)+'.';
+   else description='Подтверждённый оптимальный режим пока не определён.';
+   if(confirmed&&delta===0&&r.id!==confirmed.id)description='Равный результат с лучшим доступным режимом: '+nameOf(confirmed)+'.';
+ }
+ return '<div class="detail-rank '+tone+'" role="status"><strong>'+esc(headline)+'</strong><small>'+esc(description)+'</small></div>';
+}
+function ausnAdjustment(m){
+ const W=num(d.W),C=num(d.C);
+ return {W,C,saving:Math.round((W-m.Weff)*100)/100};
+}
+function permanentRows(r){
+ const m=r.metrics;
+ if(!r.mode.startsWith('ausn'))return pnlRow('Постоянные расходы',-m.Ec,m)+rateBreakdown(m.cParts,'Расходы',m);
+ const a=ausnAdjustment(m);
+ return pnlRow('Исходные постоянные расходы',-a.C,m)+pnlRow('Исключены исходные взносы за работников',a.W,m,'adjustment',true)+pnlRow('Фиксированный взнос на травматизм',-m.Weff,m,'adjustment')+pnlRow('Постоянные расходы после корректировки',-m.Ec,m,'subtotal');
+}
 function formulas(r){
  const m=r.metrics,blocks=[];
  const add=(t,f,description)=>blocks.push('<div class="formula-block"><strong>'+esc(t)+'</strong><p><code>'+esc(f)+'</code></p>'+(description?'<p>'+esc(description)+'</p>':'')+'</div>');
  if(r.vat==='free')add('Выручка без НДС',fmtMoney(m.R)+' = '+fmtMoney(m.N),'В рамках варианта НДС с обычной реализации не начисляется.');
  else add('Выручка без НДС',m.revParts.map(p=>exact(p.gross)+' / '+fmt(1+p.rate/100,2)).join(' + ')+' = '+exact(m.N),r.vat==='special'?'Спецставка; входящий НДС к вычету не принимается.':'Отдельно очищаются части выручки по соответствующим ставкам.');
+ if(r.mode.startsWith('ausn')){const a=ausnAdjustment(m);add('Корректировка взносов при АУСН',exact(a.W)+' − '+exact(m.Weff)+' = '+exact(a.saving), (a.saving>=0?'Расчётная экономия взносов.':'Расчётное увеличение взносов.')+' Из постоянных расходов исключаются исходные взносы за работников и включается фиксированный взнос на травматизм. Это не фактический возврат денег; корректировка уже учтена в прибыли.');}
  add('Расходы и операционная прибыль',exact(m.N)+' − '+exact(m.Ev)+' − '+exact(m.Ec)+' = '+exact(m.P),r.vat==='general'?'Расходы за вычетом подтверждённого входящего НДС.':r.mode.startsWith('ausn')?'Взносы за работников заменены фиксированным взносом на травматизм.':'Входящий НДС включён в расходы.');
  if(d.form==='kfh')add('Фиксированные взносы КФХ',fmtMoney(num(cfg.fixed))+' × '+d.m+' = '+exact(m.I),'Дополнительный взнос 1% по деятельности КФХ не начисляется.');
  else if(d.form==='ip'&&!r.mode.startsWith('ausn'))add('Личные взносы ИП',fmtMoney(m.ownFixed)+' + MIN(MAX(('+exact(m.extraBase)+' − '+fmtMoney(num(cfg.extraThreshold))+') × '+fmt(num(cfg.extraRate),2)+'%, 0), '+fmtMoney(num(cfg.extraCap))+') = '+exact(m.I),'Дополнительный взнос: '+exact(m.ownExtra)+'.');
  else add('Личные взносы',fmtMoney(m.I),'На АУСН — ноль, для ООО личных взносов предпринимателя нет.');
  add('Налог',m.formula+' = '+fmtMoney(m.T),m.baseLabel+': '+exact(m.base)+'.'+(m.effectiveRate!==null?' Ставка '+fmt(m.effectiveRate,2)+'%.':'')+(m.minimum>0?' Минимальный налог '+exact(m.minimum)+'.':'')+(m.deduction>0?' Вычет '+exact(m.deduction)+'.':''));
  if(r.mode==='osno'&&d.form!=='ooo'&&m.base>0){let lower=0;const lines=[];for(let i=1;i<=5;i++){const hi=i===5?m.base:num(cfg['ndflB'+i]),portion=Math.max(0,Math.min(m.base,hi)-lower),rate=num(cfg['ndflR'+i]);if(portion>0)lines.push(exact(portion)+' × '+fmt(rate)+'% = '+exact(portion*rate/100));lower=hi}add('Прогрессивная шкала НДФЛ',lines.join(' + '),'Налог округляется до рубля.')}
- add('НДС',exact(m.outgoing)+' − '+exact(m.incoming)+' = '+exact(m.VATbalance),m.VATbalance<0?'Расчётное потенциальное возмещение / перенос, не гарантированный возврат.':'Сальдо НДС. Повторно из прибыли не вычитается.');
+ const vatRates=[...new Set(m.revParts.filter(p=>p.gross>0).map(p=>fmt(p.rate,4).replace(/0+$/,'').replace(/,$/,'')+'%'))].join(' / ');
+ const vatExplanation=r.vat==='free'?'В этом варианте НДС с обычной реализации не начисляется, входящий НДС к вычету не принимается.':r.vat==='general'?'Начисленный НДС с выручки по ставке '+vatRates+' за вычетом входящего НДС, принимаемого к вычету.':'Начисленный НДС с выручки по специальной ставке '+vatRates+'; входящий НДС к вычету не принимается.';
+ add('НДС',exact(m.outgoing)+' − '+exact(m.incoming)+' = '+exact(m.VATbalance),vatExplanation+' Это расчётная сумма по годовой модели, а не фактическое кассовое или бухгалтерское сальдо.'+(m.VATbalance<0?' Потенциальное возмещение / перенос, не гарантированный возврат.':'')+' Повторно из прибыли не вычитается.');
  add('Чистая прибыль',exact(m.P)+' − '+exact(m.I)+' − '+fmtMoney(m.T)+' = '+exact(m.NP),'Расходы и НДС уже учтены в операционной прибыли.');
  add('Фискальная нагрузка',fmtMoney(m.T)+' + '+exact(m.I)+' + '+exact(m.Weff)+' + ('+exact(m.VATbalance)+') = '+exact(m.load),'Налоговая нагрузка от поступлений: '+pctFmt(m.loadPercent)+'. Без НДС: '+exact(m.loadNoVat)+'.');
  return blocks.join('');
@@ -202,10 +241,10 @@ function renderDetail(){
  const target=$('detail-content');if(!calc.valid){target.innerHTML=errorLinks();return}if(waiting()){target.innerHTML=empty('Введите выручку и расходы');return}
  const rs=calc.results.filter(r=>r.metrics);if(!rs.length){target.innerHTML=empty('Нет доступных или условно рассчитанных вариантов.');return}
  let r=rs.find(r=>r.id===detailId)||result()||rs[0];detailId=r.id;const m=r.metrics;
- let html='<div class="detail-toolbar"><div class="field"><label for="detail-select">Налоговый режим</label><select id="detail-select">'+rs.map(a=>'<option value="'+a.id+'" '+(r.id===a.id?'selected':'')+'>'+esc(a.label+' · '+a.vatLabel+(a.status==='conditional'?' · условно':''))+'</option>').join('')+'</select></div>'+statusBadge(r)+'</div>';
+ let html='<div class="detail-toolbar"><div class="field"><label for="detail-select">Налоговый режим</label><select id="detail-select">'+rs.map(a=>'<option value="'+a.id+'" '+(r.id===a.id?'selected':'')+'>'+esc(a.label+' · '+a.vatLabel+(a.status==='conditional'?' · условно':''))+'</option>').join('')+'</select></div>'+statusBadge(r)+detailRank(r)+'</div>';
  if(r.status==='conditional')html+=conditionsHtml(r);
- const pnl='<table class="pnl"><thead><tr><th>Показатель</th><th class="money">Сумма, ₽</th><th class="money">% выручки</th></tr></thead><tbody>'+pnlRow('Выручка без НДС',m.N,m)+pnlRow('Переменные расходы',-m.Ev,m)+rateBreakdown(m.vParts,'Расходы',m)+pnlRow('Валовая прибыль',m.grossProfit,m,'subtotal')+pnlRow('Постоянные расходы',-m.Ec,m)+rateBreakdown(m.cParts,'Расходы',m)+pnlRow('Операционная прибыль',m.P,m,'subtotal')+pnlRow(d.form==='kfh'?'Взносы за главу и членов КФХ':'Взносы ИП за себя',-m.I,m)+pnlRow('Налог',-m.T,m)+pnlRow('Чистая прибыль',m.NP,m,'total')+'</tbody></table><p class="subtext">Рентабельность чистой прибыли: '+pctFmt(m.margin)+'. Взносы работодателя уже учтены в постоянных расходах.</p>';
- html+='<div class="detail-layout"><div>'+card('Отчёт о прибылях и убытках','Годовые суммы. Расходы показаны со знаком минус.',pnl)+card('НДС и нагрузка','Справочно — эти суммы не вычитаются из прибыли повторно.','<dl class="mini-list">'+[['НДС с продаж',m.outgoing],['НДС к вычету',m.incoming],['НДС к уплате',m.VATdue],['Потенциальное возмещение / перенос',m.VATrefund],['Взносы работодателя',m.Weff],['Налоги и взносы без НДС',m.loadNoVat],['Фискальная нагрузка (нетто)',m.load]].map(([l,v])=>'<div><dt>'+esc(l)+'</dt><dd>'+exact(v)+'</dd></div>').join('')+'</dl>'+notesHtml(r))+'</div><div>'+card('Как рассчитано','Формулы с подставленными значениями.',formulas(r))+'</div></div>';
+ const pnl='<table class="pnl"><thead><tr><th>Показатель</th><th class="money">Сумма, ₽</th><th class="money">% выручки</th></tr></thead><tbody>'+pnlRow('Выручка без НДС',m.N,m)+pnlRow('Переменные расходы',-m.Ev,m)+rateBreakdown(m.vParts,'Расходы',m)+pnlRow('Валовая прибыль',m.grossProfit,m,'subtotal')+permanentRows(r)+pnlRow('Операционная прибыль',m.P,m,'subtotal')+pnlRow(d.form==='kfh'?'Взносы за главу и членов КФХ':'Взносы ИП за себя',-m.I,m)+pnlRow('Налог',-m.T,m)+pnlRow('Чистая прибыль',m.NP,m,'total')+'</tbody></table><p class="subtext">Рентабельность чистой прибыли: '+pctFmt(m.margin)+'. Взносы работодателя уже учтены в постоянных расходах.</p>'+(r.mode.startsWith('ausn')?'<p class="subtext">Корректировка взносов — '+(ausnAdjustment(m).saving>=0?'расчётная экономия ':'расчётное увеличение ')+fmtMoney(Math.abs(ausnAdjustment(m).saving))+'. Это не возврат денег и не дополнительное поступление.</p>':'');
+ html+='<div class="detail-layout"><div>'+card('Отчёт о прибылях и убытках','Годовые суммы. Расходы показаны со знаком минус.',pnl)+card('НДС и нагрузка','Справочно — эти суммы не вычитаются из прибыли повторно.','<dl class="mini-list">'+[['НДС с продаж',m.outgoing],['НДС к вычету',m.incoming],['Расчётный НДС к уплате',m.VATdue],['Потенциальное возмещение / перенос',m.VATrefund],['Взносы работодателя',m.Weff],['Налоги и взносы без НДС',m.loadNoVat],['Фискальная нагрузка (нетто)',m.load]].map(([l,v])=>'<div><dt>'+esc(l)+'</dt><dd>'+exact(v)+'</dd></div>').join('')+'</dl>'+notesHtml(r))+'</div><div>'+card('Как рассчитано','Формулы с подставленными значениями.',formulas(r))+'</div></div>';
  target.innerHTML=html;save();
 }
 function setTab(t,showAll=true){
@@ -237,7 +276,10 @@ document.addEventListener('change',event=>{
 document.addEventListener('focusout',event=>{
  const el=event.target;if(!el.matches('[data-number]'))return;const isCfg=el.dataset.source==='config',key=el.dataset.field;(isCfg?settingsTouched:touched).add(key);
  try{let val=el.value;const optional=['prev','prevESHN'].includes(key);if(val.trim()||!optional){M.parsed(val,{maxValue:1e13,precision:4});el.value=['year','regYear'].includes(key)?String(val).replace(/\s/g,''):numberFormatInput(val)}else el.value='';}catch(e){}
- if(isCfg)cfg[key]=el.value;else d[key]=el.value;recompute();
+ const obj=isCfg?cfg:d,previous=obj[key];obj[key]=el.value;
+ // Formatting alone does not change the result; keep the clicked button alive.
+ const normalize=v=>String(v??'').replace(/\s/g,'').replace(',','.');
+ if(normalize(previous)===normalize(el.value))save();else recompute();
 });
 document.addEventListener('click',event=>{
  const el=event.target.closest('button');if(!el)return;
